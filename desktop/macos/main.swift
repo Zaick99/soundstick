@@ -126,7 +126,11 @@ final class App: NSObject, NSApplicationDelegate {
             process.standardInput = input
             process.standardOutput = log
             process.standardError = log
-            process.terminationHandler = { [weak self] _ in DispatchQueue.main.async { self?.serverEnded() } }
+            process.terminationHandler = { [weak self] _ in
+                // Not DispatchQueue.main: it stands still while AppKit waits for the reply to .terminateLater
+                RunLoop.main.perform(inModes: [.common, .modalPanel]) { self?.serverEnded() }
+                CFRunLoopWakeUp(CFRunLoopGetMain())
+            }
             try process.run()
             server = process
             serverInput = input

@@ -48,6 +48,15 @@ Todo se hace en tu ordenador. Sin WhatsApp Business, sin betas y sin servidores 
 
 ---
 
+## Apps de escritorio
+
+No hay que instalar nada más: Node.js, FFmpeg y yt-dlp van dentro. Descárgalas de la **[última versión](https://github.com/Zaick99/soundstick/releases/latest)**.
+
+- **macOS** (Apple Silicon, macOS 15 o posterior): `SoundStick-<versión>-macos-arm64.dmg`. El logo queda en la barra de menús.
+- **Windows** 10 y 11 (64 bits): `SoundStick.exe`, un único archivo portable. El logo queda en el área de notificación.
+
+Las dos ofrecen **Abrir en el navegador** y **Detener**. No están firmadas, así que el sistema avisa la primera vez: las notas de la versión explican cómo abrirlas. Para compilarlas tú mismo mira [`desktop/`](desktop/); lo que incluyen está en [`THIRD-PARTY.md`](desktop/THIRD-PARTY.md).
+
 ## Instalación
 
 ### Lo que necesitas

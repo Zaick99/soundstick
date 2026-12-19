@@ -32,7 +32,7 @@ jobs:
       - name: Build FFmpeg
         if: steps.ffmpeg.outputs.cache-hit != 'true'
         run: |
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install -q x264 webp opus lame nasm meson ninja pkgconf
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install -q x264 webp opus lame mpg123 nasm meson ninja pkgconf
           desktop/macos/build-ffmpeg.sh ffmpeg-bin
       - name: Build the app
         run: desktop/macos/build.sh ffmpeg-bin
@@ -47,7 +47,7 @@ jobs:
           export SOUNDSTICK_DATA_DIR="$RUNNER_TEMP/data" PORT=3456 NO_BROWSER=1
           "$APP/MacOS/SoundStick" & PID=$!
           "$APP/Resources/runtime/node" desktop/smoke-test.mjs http://127.0.0.1:3456 "$APP/Resources/runtime/ffmpeg"
-          kill -9 $PID; sleep 5
+          kill -9 $PID; sleep 5 # the launcher disappears: the server must notice
           if curl -s -m 2 http://127.0.0.1:3456 >/dev/null; then echo "::error::The server outlived the app"; exit 1; fi
           cat "$SOUNDSTICK_DATA_DIR/soundstick-app.log"
       - uses: actions/upload-artifact@v4
