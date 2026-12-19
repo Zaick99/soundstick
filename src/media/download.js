@@ -145,6 +145,8 @@ function runYtDlp({ url, site, format, outDir, onProgress, timeoutMs }) {
     ...formatArgs(format, site)
   ];
   if (process.env.FFMPEG_PATH) args.push('--ffmpeg-location', process.env.FFMPEG_PATH);
+  // Las apps de escritorio traen su propio yt-dlp, que necesita un motor de JavaScript para YouTube
+  if (process.env.YTDLP_JS_RUNTIME) args.push('--js-runtimes', process.env.YTDLP_JS_RUNTIME);
   args.push('--', url);
 
   return new Promise((resolve, reject) => {

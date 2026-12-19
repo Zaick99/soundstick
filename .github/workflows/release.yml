@@ -1,0 +1,117 @@
+name: Desktop apps
+
+# Builds and tests the macOS app and the Windows portable.
+# Pushing a tag v<version> also publishes them as a release.
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+    paths: ['src/**', 'public/**', 'test/**', 'desktop/**', 'assets/**', 'package*.json', '.github/workflows/release.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - id: ffmpeg
+        uses: actions/cache@v4
+        with:
+          path: ffmpeg-bin
+          key: ffmpeg-macos-15-${{ hashFiles('desktop/macos/build-ffmpeg.sh') }}
+      - name: Build FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install -q x264 webp opus lame nasm meson ninja pkgconf
+          desktop/macos/build-ffmpeg.sh ffmpeg-bin
+      - name: Build the app
+        run: desktop/macos/build.sh ffmpeg-bin
+      - name: Test suite with the bundled tools
+        run: |
+          R="$PWD/dist/SoundStick.app/Contents/Resources/runtime"
+          npm ci --no-fund --no-audit
+          FFMPEG_PATH="$R/ffmpeg" FFPROBE_PATH="$R/ffprobe" "$R/node" --import ./test/setup.js --test test/*.test.js
+      - name: Run the app
+        run: |
+          APP="$PWD/dist/SoundStick.app/Contents"
+          export SOUNDSTICK_DATA_DIR="$RUNNER_TEMP/data" PORT=3456 NO_BROWSER=1
+          "$APP/MacOS/SoundStick" & PID=$!
+          "$APP/Resources/runtime/node" desktop/smoke-test.mjs http://127.0.0.1:3456 "$APP/Resources/runtime/ffmpeg"
+          kill -9 $PID; sleep 5
+          if curl -s -m 2 http://127.0.0.1:3456 >/dev/null; then echo "::error::The server outlived the app"; exit 1; fi
+          cat "$SOUNDSTICK_DATA_DIR/soundstick-app.log"
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: dist/*.dmg, if-no-files-found: error, compression-level: 0 }
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Build the portable
+        shell: pwsh
+        run: desktop/windows/build.ps1
+      - name: Run the portable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:SOUNDSTICK_DATA_DIR = "$env:RUNNER_TEMP\data"; $env:PORT = '3456'; $env:NO_BROWSER = '1'
+          # Outside the checkout: nothing next to the .exe may be needed
+          Copy-Item dist\SoundStick.exe $env:RUNNER_TEMP
+          $app = Start-Process "$env:RUNNER_TEMP\SoundStick.exe" -WorkingDirectory $env:RUNNER_TEMP -PassThru
+          $root = "$env:LOCALAPPDATA\duck\SoundStick\runtime"
+          for ($i = 0; $i -lt 120 -and -not (Get-ChildItem $root -Directory -ErrorAction Ignore | Where-Object Name -NotMatch '\.tmp'); $i++) { Start-Sleep 1 }
+          $bin = (Get-ChildItem $root -Directory | Select-Object -First 1).FullName + '\runtime'
+          "RUNTIME=$bin" | Out-File $env:GITHUB_ENV -Append
+          & "$bin\node.exe" desktop/smoke-test.mjs http://127.0.0.1:3456 "$bin\ffmpeg.exe"
+          # A second start must hand over to the first one and leave
+          $second = Start-Process "$env:RUNNER_TEMP\SoundStick.exe" -PassThru
+          if (-not $second.WaitForExit(15000)) { throw 'The second copy did not leave' }
+          if ($app.HasExited) { throw 'The first copy is gone' }
+          Stop-Process -Id $app.Id -Force
+          Start-Sleep 6
+          if (Get-Process node -ErrorAction Ignore | Where-Object Path -like "$root*") { throw 'The server outlived the app' }
+          Get-Content "$env:SOUNDSTICK_DATA_DIR\soundstick-app.log"
+      - name: Test suite with the bundled tools
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm ci --no-fund --no-audit
+          $env:FFMPEG_PATH = "$env:RUNTIME\ffmpeg.exe"; $env:FFPROBE_PATH = "$env:RUNTIME\ffprobe.exe"
+          & "$env:RUNTIME\node.exe" --import ./test/setup.js --test "test/*.test.js"
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/SoundStick.exe, if-no-files-found: error, compression-level: 0 }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: files, merge-multiple: true }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p 'require("./package.json").version')
+          [ "v$VERSION" = "$GITHUB_REF_NAME" ] || { echo "::error::Tag $GITHUB_REF_NAME, package.json $VERSION"; exit 1; }
+          cd files
+          sha256sum SoundStick* > SHA256SUMS.txt
+          { cat "../docs/release-notes/$VERSION.md"; printf '\n**SHA-256**\n\n'; awk '{print "- `" $2 "`: `" $1 "`"}' SHA256SUMS.txt; } > ../notes.md
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --title "SoundStick $VERSION" --notes-file ../notes.md SoundStick* SHA256SUMS.txt
