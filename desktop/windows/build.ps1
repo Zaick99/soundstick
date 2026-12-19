@@ -1,4 +1,6 @@
-# Builds dist\SoundStick.exe, a single portable file with Node.js, FFmpeg and yt-dlp inside.
+# Builds the two Windows downloads in dist\, both with Node.js, FFmpeg and yt-dlp inside:
+#   SoundStick-<version>-windows-portable.exe   a single file, nothing to install
+#   SoundStick-<version>-windows-setup.exe      the installer (needs Inno Setup 6)
 # Usage: pwsh desktop/windows/build.ps1
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -43,16 +45,22 @@ $longest = (Get-ChildItem $payload -Recurse -File | ForEach-Object { $_.FullName
 Write-Host "Longest path inside the package: $longest"
 if ($longest -gt 170) { throw 'Paths too long for Windows' }
 
-# One .exe with everything inside
+Set-Content "$work\Version.cs" "[assembly: System.Reflection.AssemblyVersion(`"$version.0`")]`n[assembly: System.Reflection.AssemblyFileVersion(`"$version.0`")]"
+function Build-Launcher($out, $resources) {
+  & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize /codepage:65001 "/out:$out" `
+    /win32icon:assets\icon.ico /win32manifest:desktop\windows\app.manifest '/resource:assets\icon.ico,icon.ico' @resources `
+    /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
+    desktop\windows\Program.cs "$work\Version.cs"
+}
+
+# Portable: one .exe with everything inside
 [IO.Compression.ZipFile]::CreateFromDirectory($payload, "$work\payload.zip", 'Optimal', $false)
 $hash = (Get-FileHash "$work\payload.zip" -Algorithm SHA256).Hash.Substring(0, 8).ToLower()
 Set-Content "$work\payload.id" "$version-$hash" -NoNewline
-Set-Content "$work\Version.cs" "[assembly: System.Reflection.AssemblyVersion(`"$version.0`")]`n[assembly: System.Reflection.AssemblyFileVersion(`"$version.0`")]"
-$csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-& $csc /nologo /target:winexe /platform:x64 /optimize /codepage:65001 "/out:dist\SoundStick.exe" `
-  /win32icon:assets\icon.ico /win32manifest:desktop\windows\app.manifest `
-  "/resource:$work\payload.zip,payload.zip" "/resource:$work\payload.id,payload.id" '/resource:assets\icon.ico,icon.ico' `
-  /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
-  desktop\windows\Program.cs "$work\Version.cs"
+Build-Launcher "dist\SoundStick-$version-windows-portable.exe" "/resource:$work\payload.zip,payload.zip", "/resource:$work\payload.id,payload.id"
+
+# Installer: the same files, already unpacked, next to a small .exe
+Build-Launcher "$payload\SoundStick.exe" @()
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$version" "/DPayload=$payload" "/O$PWD\dist" desktop\windows\installer.iss
 Remove-Item $work -Recurse -Force
-Get-Item dist\SoundStick.exe | ForEach-Object { '{0}  {1:N1} MB' -f $_.Name, ($_.Length / 1MB) }
+Get-Item dist\*.exe | ForEach-Object { '{0}  {1:N1} MB' -f $_.Name, ($_.Length / 1MB) }

@@ -1,5 +1,6 @@
-// SoundStick for Windows: one portable .exe that carries the app, starts the local server
-// and lives in the notification area. Built with the C# compiler that comes with Windows (C# 5).
+// SoundStick for Windows: starts the local server and lives in the notification area.
+// The portable .exe carries the whole app inside; the installed one finds it in its own folder.
+// Built with the C# compiler that comes with Windows (C# 5).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -9,6 +10,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -24,21 +26,26 @@ static class Program
         return lang == "it" ? it : lang == "es" ? es : en;
     }
 
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int process);
+
     [STAThread]
     static void Main()
     {
         bool first;
-        using (var mutex = new Mutex(true, "Local\\SoundStickStudio", out first))
+        using (var mutex = new Mutex(true, "Local\\SoundStickStudio", out first)) // the name is also in installer.iss
+        using (var openedAgain = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\SoundStickStudioMenu"))
         {
             if (!first)
             {
-                // Already in the notification area: opening it again shows the page
-                try { Process.Start(File.ReadAllText(Launcher.AddressFile)); } catch (Exception) { }
+                // Already in the notification area: opening it again shows the menu again
+                AllowSetForegroundWindow(-1);
+                openedAgain.Set();
                 return;
             }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            using (var launcher = new Launcher()) Application.Run(launcher);
+            using (var launcher = new Launcher(openedAgain)) Application.Run(launcher);
             GC.KeepAlive(mutex);
         }
     }
@@ -47,13 +54,13 @@ static class Program
     {
         const int DefaultPort = 3456;
         static readonly string LocalDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "duck", "SoundStick");
-        public static readonly string AddressFile = Path.Combine(LocalDir, "address.txt");
 
         readonly SynchronizationContext ui;
         readonly NotifyIcon tray = new NotifyIcon();
+        readonly ContextMenuStrip menu = new ContextMenuStrip();
         readonly ToolStripMenuItem state = new ToolStripMenuItem { Enabled = false };
         readonly ToolStripMenuItem open = new ToolStripMenuItem(Tr("Open in browser", "Apri nel browser", "Abrir en el navegador"));
-        readonly ToolStripMenuItem stop = new ToolStripMenuItem("Stop");
+        readonly ToolStripMenuItem quit = new ToolStripMenuItem(Tr("Quit", "Esci", "Salir"));
         readonly string dataDir;
         readonly StringBuilder lastLines = new StringBuilder();
         StreamWriter log;
@@ -62,29 +69,33 @@ static class Program
         bool ready;
         volatile bool stopping;
 
-        public Launcher()
+        public Launcher(WaitHandle openedAgain)
         {
             string custom = Environment.GetEnvironmentVariable("SOUNDSTICK_DATA_DIR");
             dataDir = string.IsNullOrEmpty(custom)
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "duck", "SoundStick")
                 : custom;
 
-            var menu = new ContextMenuStrip();
             open.Font = new Font(open.Font, FontStyle.Bold);
             open.Click += delegate { OpenPage(); };
-            stop.Text = Tr("Stop", "Stop", "Detener");
-            stop.Click += delegate { Stop(); };
-            menu.Items.AddRange(new ToolStripItem[] { state, new ToolStripSeparator(), open, stop });
+            quit.Click += delegate { Stop(); };
+            menu.Items.AddRange(new ToolStripItem[] { state, new ToolStripSeparator(), open, quit });
+            // As wide as its longest text from the start: it must not grow off the screen while it is open
+            SetState(Preparing, false);
+            menu.MinimumSize = menu.GetPreferredSize(Size.Empty);
             ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
 
             using (var icon = Resource("icon.ico")) tray.Icon = new Icon(icon, SystemInformation.SmallIconSize);
             tray.ContextMenuStrip = menu;
-            tray.MouseClick += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) OpenPage(); };
+            tray.MouseClick += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) ShowMenu(); };
             SetState(Tr("starting…", "avvio…", "iniciando…"), false);
             tray.Visible = true;
+            OnUi(ShowMenu);
+            ThreadPool.RegisterWaitForSingleObject(openedAgain, delegate { OnUi(ShowMenu); }, null, Timeout.Infinite, false);
             ThreadPool.QueueUserWorkItem(delegate { Start(); });
         }
 
+        static string Preparing { get { return Tr("preparing the first start…", "preparo il primo avvio…", "preparando el primer inicio…"); } }
         static Stream Resource(string name) { return Assembly.GetExecutingAssembly().GetManifestResourceStream(name); }
         string Address { get { return "http://127.0.0.1:" + port + "/"; } }
         void OnUi(Action action) { ui.Post(delegate { action(); }, null); }
@@ -95,6 +106,17 @@ static class Program
             state.Text = "SoundStick · " + text;
             tray.Text = state.Text;
             open.Enabled = isReady;
+        }
+
+        // Opens the menu in the corner of the notification area, wherever the taskbar is
+        void ShowMenu()
+        {
+            if (stopping) return;
+            Rectangle screen = Screen.PrimaryScreen.Bounds, area = Screen.PrimaryScreen.WorkingArea;
+            bool left = area.Left > screen.Left, top = area.Top > screen.Top;
+            SetForegroundWindow(menu.Handle); // otherwise a click elsewhere would not close it
+            menu.Show(new Point(left ? area.Left : area.Right, top ? area.Top : area.Bottom),
+                top ? ToolStripDropDownDirection.BelowLeft : left ? ToolStripDropDownDirection.AboveRight : ToolStripDropDownDirection.AboveLeft);
         }
 
         void OpenPage()
@@ -138,29 +160,20 @@ static class Program
 
         void BecameReady(string text)
         {
-            Directory.CreateDirectory(LocalDir);
-            File.WriteAllText(AddressFile, Address);
-            OnUi(delegate
-            {
-                SetState(text, true);
-                if (Environment.GetEnvironmentVariable("NO_BROWSER") != "1") OpenPage();
-            });
+            OnUi(delegate { if (!stopping) SetState(text, true); });
         }
 
-        // The app travels inside the .exe and is unpacked once per version
+        // In the portable the app travels inside the .exe and is unpacked once per version
         string Unpack()
         {
+            if (Resource("payload.id") == null) return AppDomain.CurrentDomain.BaseDirectory; // installed
             string id;
             using (var reader = new StreamReader(Resource("payload.id"))) id = reader.ReadToEnd().Trim();
             string root = Path.Combine(LocalDir, "runtime");
             string target = Path.Combine(root, id);
             if (Directory.Exists(target)) return target;
 
-            OnUi(delegate
-            {
-                SetState(Tr("preparing the first start…", "preparo il primo avvio…", "preparando el primer inicio…"), false);
-                tray.ShowBalloonTip(5000, "SoundStick", Tr("Preparing the first start, a few seconds…", "Preparo il primo avvio, qualche secondo…", "Preparando el primer inicio, unos segundos…"), ToolTipIcon.Info);
-            });
+            OnUi(delegate { if (!stopping) SetState(Preparing, false); });
             Directory.CreateDirectory(root);
             string[] older = Directory.GetDirectories(root);
             string temp = target + ".tmp" + Process.GetCurrentProcess().Id;
@@ -248,7 +261,7 @@ static class Program
         {
             if (stopping) return;
             stopping = true;
-            stop.Enabled = false;
+            quit.Enabled = false;
             SetState(Tr("stopping…", "arresto…", "deteniendo…"), false);
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -282,7 +295,6 @@ static class Program
         void Quit()
         {
             tray.Visible = false;
-            try { File.Delete(AddressFile); } catch (Exception) { }
             ExitThread();
         }
 

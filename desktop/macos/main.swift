@@ -42,16 +42,26 @@ final class App: NSObject, NSApplicationDelegate {
         menu.autoenablesItems = false
         stateLine.isEnabled = false
         openItem.target = self
-        let stop = NSMenuItem(title: tr("Stop", "Stop", "Detener"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        menu.items = [stateLine, .separator(), openItem, stop]
+        let quit = NSMenuItem(title: tr("Quit", "Esci", "Salir"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.items = [stateLine, .separator(), openItem, quit]
         statusItem.menu = menu
         start()
+        showMenu()
     }
 
-    // Opening the app again while it is running shows the page
+    // Opening the app again while it is running shows the menu again
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        openPage()
+        showMenu()
         return false
+    }
+
+    // The menu opens by itself under the logo. The short wait lets the logo take its place in the bar;
+    // a timer and not DispatchQueue.main, which would stand still for as long as the menu is open
+    private func showMenu() {
+        Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
+            guard let self, !self.stopping else { return }
+            self.statusItem.button?.performClick(nil)
+        }
     }
 
     @objc private func openPage() {
@@ -63,11 +73,6 @@ final class App: NSObject, NSApplicationDelegate {
         self.ready = ready
         stateLine.title = "SoundStick · \(text)"
         openItem.isEnabled = ready
-    }
-
-    private func becameReady(_ text: String) {
-        setState(text, ready: true)
-        if env["NO_BROWSER"] != "1" { openPage() }
     }
 
     // MARK: Server
@@ -82,7 +87,7 @@ final class App: NSObject, NSApplicationDelegate {
                 port = chosen
                 if alreadyRunning {
                     // Two servers would fight over the same WhatsApp session: use the one that is there
-                    becameReady(tr("started elsewhere", "avviato altrove", "iniciado aparte"))
+                    setState(tr("started elsewhere", "avviato altrove", "iniciado aparte"), ready: true)
                 } else {
                     launch()
                 }
@@ -146,7 +151,7 @@ final class App: NSObject, NSApplicationDelegate {
             let deadline = Date().addingTimeInterval(60)
             while Date() < deadline, server?.isRunning == true {
                 if isSoundStick(on: port) {
-                    DispatchQueue.main.async { self.becameReady(tr("running", "attivo", "activo")) }
+                    DispatchQueue.main.async { self.setState(tr("running", "attivo", "activo"), ready: true) }
                     return
                 }
                 Thread.sleep(forTimeInterval: 0.25)
@@ -168,6 +173,7 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     private func fail(_ detail: String) {
+        statusItem.menu?.cancelTracking()
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.alertStyle = .warning

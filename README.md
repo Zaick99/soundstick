@@ -53,9 +53,11 @@ Everything runs on your computer. No WhatsApp Business, no betas, no third-party
 Nothing else to install: Node.js, FFmpeg and yt-dlp are inside. Get them from the **[latest release](https://github.com/Zaick99/soundstick/releases/latest)**.
 
 - **macOS** (Apple Silicon, macOS 15 or later): `SoundStick-<version>-macos-arm64.dmg`. The logo sits in the menu bar.
-- **Windows** 10 and 11 (64-bit): `SoundStick.exe`, a single portable file. The logo sits in the notification area.
+- **Windows** 10 and 11 (64-bit), where the logo sits in the notification area of the taskbar:
+  - `SoundStick-<version>-windows-setup.exe` installs it for your user, with a Start menu entry. No administrator needed.
+  - `SoundStick-<version>-windows-portable.exe` is a single file that runs from anywhere.
 
-Both offer **Open in browser** and **Stop**. They are not signed, so the system warns the first time: the release notes explain how to open them. To build them yourself see [`desktop/`](desktop/); what they include is listed in [`THIRD-PARTY.md`](desktop/THIRD-PARTY.md).
+When it starts, its menu opens by itself with **Open in browser** and **Quit**. The apps are not signed, so the system warns the first time: the release notes explain how to open them. To build them yourself see [`desktop/`](desktop/); what they include is listed in [`THIRD-PARTY.md`](desktop/THIRD-PARTY.md).
 
 ## Installation
 

@@ -1,6 +1,6 @@
 # Third-party software in the desktop apps
 
-The macOS app and the Windows portable carry these programs, unmodified, next to SoundStick Studio (MIT):
+The macOS app and the Windows apps (installer and portable) carry these programs, unmodified, next to SoundStick Studio (MIT):
 
 | Program | Licence | Source |
 |---|---|---|
