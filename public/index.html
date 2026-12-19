@@ -172,7 +172,19 @@
               <div class="frame-stage checkerboard" id="frameStage" data-fit="contain">
                 <video id="srcVideo" playsinline preload="metadata" controls class="hidden"></video>
                 <img id="srcImage" alt="" data-i18n-attr="alt:file.alt" class="hidden" />
-                <span class="frame-badge">512 × 512</span>
+                <div id="cropLayer" class="crop-layer hidden">
+                  <div id="cropBox" class="crop-box" tabindex="0" role="group" data-i18n-attr="aria-label:crop.aria">
+                    <span class="crop-handle" data-dir="n" aria-hidden="true"></span>
+                    <span class="crop-handle" data-dir="s" aria-hidden="true"></span>
+                    <span class="crop-handle" data-dir="w" aria-hidden="true"></span>
+                    <span class="crop-handle" data-dir="e" aria-hidden="true"></span>
+                    <span class="crop-handle" data-dir="nw" aria-hidden="true"></span>
+                    <span class="crop-handle" data-dir="ne" aria-hidden="true"></span>
+                    <span class="crop-handle" data-dir="sw" aria-hidden="true"></span>
+                    <span class="crop-handle" data-dir="se" aria-hidden="true"></span>
+                  </div>
+                </div>
+                <span class="frame-badge" id="frameBadge">512 × 512</span>
               </div>
               <div class="file-row">
                 <svg class="icon file-icon"><use id="visualFileIcon" href="#i-film"/></svg>
@@ -307,6 +319,17 @@
             <button type="button" role="radio" data-value="bottom" aria-checked="false" data-i18n="fit.bottom">Bottom</button>
             <button type="button" role="radio" data-value="left" aria-checked="false" data-i18n="fit.left">Left</button>
             <button type="button" role="radio" data-value="right" aria-checked="false" data-i18n="fit.right">Right</button>
+            <button type="button" role="radio" data-value="custom" aria-checked="false" data-i18n="fit.custom">Choose the area</button>
+          </div>
+          <div id="cropOptions" class="crop-options hidden">
+            <div class="crop-tools">
+              <div class="seg" id="cropShapeSeg" role="radiogroup" data-i18n-attr="aria-label:crop.shape">
+                <button type="button" role="radio" data-value="square" class="active" aria-checked="true" data-i18n="crop.square">Square</button>
+                <button type="button" role="radio" data-value="free" aria-checked="false" data-i18n="crop.free">Free shape</button>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="btnCropReset" data-i18n="crop.reset">Reset</button>
+            </div>
+            <p class="hint" id="cropHint"></p>
           </div>
         </div>
 

@@ -9,6 +9,7 @@ import { parseWebp } from '../src/media/webp.js';
 import { buildSoundSticker } from '../src/media/builder.js';
 import { parseTimestamp, parseVideoUrl } from '../src/media/download.js';
 import { createBlockHolder } from '../src/media/steady.js';
+import { buildVisualFilter } from '../src/media/sticker.js';
 
 test('media pipeline: video with audio -> animated 512x512 WebP + Opus 48kHz + EXIF sound-sha256', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'soundstick-media-'));
@@ -246,4 +247,64 @@ test('download: parses optional timestamps', () => {
   assert.ok(Number.isNaN(parseTimestamp('1:2:3:4')));
   assert.ok(Number.isNaN(parseTimestamp('abc')));
   assert.ok(Number.isNaN(parseTimestamp('-5')));
+});
+
+test('free crop: keeps exactly the chosen area, also in rotated and non-square-pixel videos', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'soundstick-crop-'));
+  const at = (name) => path.join(tmpDir, name);
+  // Cuatro cuadrantes: rojo | verde / azul | blanco
+  const quadrants = (w, h) => [
+    '-f', 'lavfi', '-i', `color=red:s=${w}x${h}:r=5:d=0.4`,
+    '-vf', `drawbox=${w / 2}:0:${w / 2}:${h / 2}:lime:fill,drawbox=0:${h / 2}:${w / 2}:${h / 2}:blue:fill,drawbox=${w / 2}:${h / 2}:${w / 2}:${h / 2}:white:fill`,
+    '-c:v', 'libx264', '-qp', '1', '-pix_fmt', 'yuv420p'
+  ];
+  const render = async (input, options) => {
+    const raw = at('frame.rgba');
+    await runFfmpeg(['-i', input, '-frames:v', '1', '-vf', buildVisualFilter(options), '-f', 'rawvideo', '-pix_fmt', 'rgba', raw]);
+    const buf = fs.readFileSync(raw);
+    assert.equal(buf.length, 512 * 512 * 4);
+    return (x, y) => {
+      const [r, g, b, a] = buf.subarray((y * 512 + x) * 4);
+      if (a < 128) return 'clear';
+      const key = [r, g, b].map((c) => (c > 128 ? 1 : 0)).join('');
+      return { 100: 'red', '010': 'green', '001': 'blue', 111: 'white' }[key] || key;
+    };
+  };
+  const corners = (px, m = 12) => [px(m, m), px(511 - m, m), px(m, 511 - m), px(511 - m, 511 - m)];
+  try {
+    await runFfmpeg([...quadrants(640, 360), at('wide.mp4')]);
+
+    // Un cuadrado dentro de cada cuadrante solo contiene su color
+    const spots = { red: [0.02, 0.05], green: [0.6, 0.05], blue: [0.02, 0.55], white: [0.6, 0.55] };
+    for (const [color, [x, y]] of Object.entries(spots)) {
+      const px = await render(at('wide.mp4'), { fitMode: 'cover', cropRect: { x, y, w: 144 / 640, h: 144 / 360 } });
+      assert.deepEqual(corners(px), [color, color, color, color]);
+    }
+
+    // Cuadrado centrado en el cruce: los cuatro colores, partidos justo por la mitad
+    const center = await render(at('wide.mp4'), { fitMode: 'cover', cropRect: { x: 220 / 640, y: 80 / 360, w: 200 / 640, h: 200 / 360 } });
+    assert.deepEqual(corners(center), ['red', 'green', 'blue', 'white']);
+    assert.deepEqual([center(250, 100), center(262, 100), center(100, 250), center(100, 262)], ['red', 'green', 'red', 'blue']);
+
+    // Forma libre (2:1): se ve entera y lo que sobra es transparente
+    const free = await render(at('wide.mp4'), { fitMode: 'contain', cropRect: { x: 0, y: 0, w: 0.5, h: 160 / 360 } });
+    assert.deepEqual([free(256, 40), free(256, 256), free(256, 471)], ['clear', 'red', 'clear']);
+
+    // Móvil en vertical: se guarda tumbado con una marca de giro; el marco se eligió sobre el video ya girado
+    await runFfmpeg(['-display_rotation', '-90', '-i', at('wide.mp4'), '-c', 'copy', at('phone.mp4')]);
+    const phone = await render(at('phone.mp4'), { fitMode: 'cover', cropRect: { x: 80 / 360, y: 220 / 640, w: 200 / 360, h: 200 / 640 } });
+    assert.deepEqual(corners(phone), ['blue', 'red', 'white', 'green']);
+
+    // Píxeles no cuadrados (320×360 que se ve a 640×360): un cuadrado en pantalla sigue siéndolo
+    await runFfmpeg([...quadrants(320, 360).map((a) => (a.startsWith('drawbox') ? `${a},setsar=2` : a)), at('sar.mp4')]);
+    const sar = await render(at('sar.mp4'), { fitMode: 'contain', cropRect: { x: 220 / 640, y: 80 / 360, w: 200 / 640, h: 200 / 360 } });
+    assert.deepEqual(corners(sar), ['red', 'green', 'blue', 'white']);
+
+    // Valores absurdos: ni falla ni se sale del original
+    for (const cropRect of [{ x: 5, y: 5, w: 9, h: 9 }, { x: -1, y: NaN, w: 1e-9, h: 1e-9 }]) {
+      await render(at('wide.mp4'), { fitMode: 'cover', cropRect });
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

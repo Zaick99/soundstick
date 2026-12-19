@@ -35,6 +35,7 @@ Todo se hace en tu ordenador. Sin WhatsApp Business, sin betas y sin servidores 
   - **GIF + otro audio**: cambia el sonido de una animación y elige cómo encajar las duraciones (repetir, congelar el último cuadro, cortar al audio o dejarlas como están).
 - **Sácalo de YouTube, TikTok o Instagram Reels**: pega un enlace y obtén el video en MP4 o solo su sonido en MP3, si quieres solo un tramo. Va directo a tu sticker y además puedes guardar el archivo (necesita [yt-dlp](https://github.com/yt-dlp/yt-dlp)).
 - **Recorta el tramo exacto** arrastrando sobre la línea de tiempo, guiándote por la forma de onda del audio, y ajusta el **encuadre** (completo, recortar centro, arriba, abajo…) viendo el resultado al momento.
+- **Elige la zona exacta** como con el recorte del móvil: arrastra un marco sobre el video, GIF o imagen y cambia su tamaño desde las esquinas, cuadrado o con cualquier forma.
 - **Escúchalo antes de enviarlo** en una vista previa que imita el chat de WhatsApp.
 - **Envíalo con un clic** a tu propio chat, a un contacto, a un grupo o a cualquier número.
 - **Biblioteca local**: todo lo que creas se guarda para reenviarlo, renombrarlo, cambiar el pack o el emoji, o descargar el `.webp` y el `.ogg`.
@@ -114,7 +115,7 @@ Y abre **http://127.0.0.1:3456** en el navegador.
 
 1. **Vincula tu WhatsApp** con el botón **Vincular WhatsApp** de arriba a la derecha. En el móvil ve a **Ajustes → Dispositivos vinculados → Vincular un dispositivo** y escanea el QR. Si no puedes escanear, usa la pestaña **Código de 8 dígitos**.
 2. **Elige el modo** y arrastra tu archivo (o pégalo con <kbd>Ctrl</kbd> + <kbd>V</kbd>).
-3. **Ajusta el tramo** arrastrando las asas de la línea de tiempo y elige el encuadre.
+3. **Ajusta el tramo** arrastrando las asas de la línea de tiempo y elige el encuadre. Con **Elegir la zona** arrastras un marco sobre el video para quedarte solo con la parte que quieras.
 4. Pulsa **Crear sticker**. Tarda unos segundos.
 5. **Toca el sticker** en la vista previa para oírlo.
 6. Pulsa **Enviármelo a mí** o busca un chat y envíalo. En el móvil, mantén pulsado el sticker y añádelo a favoritos para tenerlo siempre a mano.

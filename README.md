@@ -35,6 +35,7 @@ Everything runs on your computer. No WhatsApp Business, no betas, no third-party
   - **GIF + other audio**: replace an animation's sound and choose how to match the lengths (loop, hold the last frame, cut to the audio, or leave both as they are).
 - **Grab it from YouTube, TikTok or Instagram Reels**: paste a link and get the video as MP4 or just its sound as MP3, optionally only a segment. It drops straight into your sticker, and you can also save the file (needs [yt-dlp](https://github.com/yt-dlp/yt-dlp)).
 - **Trim the exact segment** by dragging on the timeline, with the audio's waveform to guide you, and pick the **framing** (whole, crop center, top, bottom…) with a live preview.
+- **Choose the exact area** like the crop tool on your phone: drag a frame over the video, GIF or image and resize it from its corners, square or in any shape.
 - **Listen before sending** in a preview that looks like a WhatsApp chat.
 - **Send it in one click** to your own chat, a contact, a group, or any phone number.
 - **Local library**: everything you make is saved so you can resend it, rename it, change the pack or emoji, or download the `.webp` and `.ogg`.
@@ -114,7 +115,7 @@ Then open **http://127.0.0.1:3456** in your browser.
 
 1. **Link your WhatsApp** with the **Link WhatsApp** button at the top right. On your phone go to **Settings → Linked devices → Link a device** and scan the QR code. If you can't scan, use the **8-digit code** tab.
 2. **Pick a mode** and drop your file in (or paste it with <kbd>Ctrl</kbd> + <kbd>V</kbd>).
-3. **Adjust the segment** by dragging the timeline handles, and choose the framing.
+3. **Adjust the segment** by dragging the timeline handles, and choose the framing. With **Choose the area** you drag a frame over the video to keep only the part you want.
 4. Click **Create sticker**. It takes a few seconds.
 5. **Tap the sticker** in the preview to hear it.
 6. Click **Send it to me** or search for a chat and send it. On your phone, long-press the sticker and add it to your favorites to keep it handy.

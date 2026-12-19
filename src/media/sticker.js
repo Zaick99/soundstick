@@ -31,6 +31,8 @@ const MAX_QUALITY = 88;
 // El coste crece menos que linealmente con los FPS (entre cuadros más seguidos cambia menos)
 const FPS_COST_EXPONENT = 0.8;
 
+const MIN_CROP = 0.01; // lado mínimo del recorte manual, como fracción del original
+
 const CROP_ALIGN = Object.freeze({
   center: '(iw-ow)/2:(ih-oh)/2',
   cover: '(iw-ow)/2:(ih-oh)/2',
@@ -60,15 +62,18 @@ export function buildVisualFilter({
     cropRect &&
     Number.isFinite(cropRect.w) &&
     Number.isFinite(cropRect.h) &&
-    cropRect.w > 0.05 &&
-    cropRect.h > 0.05
+    cropRect.w > 0 &&
+    cropRect.h > 0
   ) {
-    const x = Math.max(0, Math.min(0.95, Number(cropRect.x) || 0));
-    const y = Math.max(0, Math.min(0.95, Number(cropRect.y) || 0));
-    const w = Math.max(0.05, Math.min(1 - x, Number(cropRect.w)));
-    const h = Math.max(0.05, Math.min(1 - y, Number(cropRect.h)));
+    const x = Math.max(0, Math.min(1 - MIN_CROP, Number(cropRect.x) || 0));
+    const y = Math.max(0, Math.min(1 - MIN_CROP, Number(cropRect.y) || 0));
+    const w = Math.max(MIN_CROP, Math.min(1 - x, Number(cropRect.w)));
+    const h = Math.max(MIN_CROP, Math.min(1 - y, Number(cropRect.h)));
     parts.push(
-      `crop=trunc(iw*${w.toFixed(4)}/2)*2:trunc(ih*${h.toFixed(4)}/2)*2:trunc(iw*${x.toFixed(4)}):trunc(ih*${y.toFixed(4)})`
+      // Píxeles cuadrados primero: la región se eligió sobre el video tal como lo muestra el navegador
+      'scale=round(iw*sar):ih',
+      'setsar=1',
+      `crop=max(2\\,round(iw*${w.toFixed(5)}/2)*2):max(2\\,round(ih*${h.toFixed(5)}/2)*2):round(iw*${x.toFixed(5)}):round(ih*${y.toFixed(5)})`
     );
   }
 

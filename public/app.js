@@ -241,6 +241,10 @@
   bindSeg($('fitSeg'), (v) => {
     state.fit = v;
     $('frameStage').dataset.fit = v;
+    cropper.setOn(v === 'custom');
+    if (v === 'custom' && state.visual.file) {
+      $('frameStage').scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
   });
   /** El selector de calidad y el campo de KB (Opciones avanzadas) son el mismo ajuste. */
   function syncQuality(kb) {
@@ -263,6 +267,209 @@
   bindSeg($('syncSeg'), (v) => {
     state.sync = v;
   });
+
+  // =========================================================================
+  // Recorte a mano (marco arrastrable sobre el video o la imagen)
+  // =========================================================================
+  /** El marco se guarda en píxeles del original; al servidor se envía normalizado (0..1). */
+  function createCropper() {
+    const stage = $('frameStage');
+    const layer = $('cropLayer');
+    const box = $('cropBox');
+    const vid = $('srcVideo');
+    const img = $('srcImage');
+    let on = false;
+    let shape = 'square';
+    let W = 0; // tamaño del original tal como se ve (con su rotación aplicada)
+    let H = 0;
+    let rect = null;
+    let drag = null;
+
+    const clampTo = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const minSide = () => Math.min(W, H, Math.max(16, 0.06 * Math.max(W, H)));
+
+    function reset() {
+      if (!W || !H) rect = null;
+      else if (shape === 'square') {
+        const side = Math.min(W, H);
+        rect = { x: (W - side) / 2, y: (H - side) / 2, w: side, h: side };
+      } else rect = { x: 0, y: 0, w: W, h: H };
+      render();
+    }
+
+    function render() {
+      const ready = on && Boolean(rect);
+      stage.classList.toggle('is-cropping', ready);
+      layer.classList.toggle('hidden', !ready);
+      $('cropOptions').classList.toggle('hidden', !on);
+      $('btnCropReset').disabled = !ready;
+      // Los controles del navegador taparían el marco: mientras tanto, un toque reproduce o pausa
+      vid.controls = !ready;
+      $('frameBadge').textContent = ready ? `${Math.round(rect.w)} × ${Math.round(rect.h)}` : '512 × 512';
+      $('cropHint').textContent = t(
+        ready ? (shape === 'square' ? 'crop.hintSquare' : 'crop.hintFree')
+          : state.visual.file && state.visual.unviewable ? 'crop.unavailable' : 'crop.hintEmpty'
+      );
+      box.dataset.shape = shape;
+      if (!ready) return;
+      stage.style.setProperty('--crop-ratio', String(W / H));
+      box.style.left = `${(rect.x / W) * 100}%`;
+      box.style.top = `${(rect.y / H) * 100}%`;
+      box.style.width = `${(rect.w / W) * 100}%`;
+      box.style.height = `${(rect.h / H) * 100}%`;
+    }
+
+    function setSource(w, h) {
+      W = w || 0;
+      H = h || 0;
+      drag = null;
+      reset();
+    }
+
+    function setShape(next) {
+      shape = next;
+      if (shape === 'square' && rect) {
+        // Cuadrado del lado menor, centrado en lo que ya estaba elegido
+        const side = Math.min(rect.w, rect.h);
+        rect = { x: rect.x + (rect.w - side) / 2, y: rect.y + (rect.h - side) / 2, w: side, h: side };
+      }
+      render();
+    }
+
+    function move(from, dx, dy) {
+      rect = { ...from, x: clampTo(from.x + dx, 0, W - from.w), y: clampTo(from.y + dy, 0, H - from.h) };
+      render();
+    }
+
+    /** Estira desde el lado o la esquina `dir`; lo opuesto se queda fijo. */
+    function resize(from, dir, dx, dy) {
+      const min = minSide();
+      const right = from.x + from.w;
+      const bottom = from.y + from.h;
+      const west = dir.includes('w');
+      const north = dir.includes('n');
+      if (shape === 'square') {
+        const grow = Math.max(west ? -dx : dx, north ? -dy : dy);
+        const room = Math.min(west ? right : W - from.x, north ? bottom : H - from.y);
+        const side = clampTo(from.w + grow, min, room);
+        rect = { x: west ? right - side : from.x, y: north ? bottom - side : from.y, w: side, h: side };
+      } else {
+        const next = { ...from };
+        if (west) {
+          next.x = clampTo(from.x + dx, 0, right - min);
+          next.w = right - next.x;
+        } else if (dir.includes('e')) next.w = clampTo(from.w + dx, min, W - from.x);
+        if (north) {
+          next.y = clampTo(from.y + dy, 0, bottom - min);
+          next.h = bottom - next.y;
+        } else if (dir.includes('s')) next.h = clampTo(from.h + dy, min, H - from.y);
+        rect = next;
+      }
+      render();
+    }
+
+    /** Agranda o encoge desde el centro (teclado). */
+    function scale(factor) {
+      const k = clampTo(factor, minSide() / Math.min(rect.w, rect.h), Math.min(W / rect.w, H / rect.h));
+      const w = rect.w * k;
+      const h = rect.h * k;
+      rect = {
+        x: clampTo(rect.x + (rect.w - w) / 2, 0, W - w),
+        y: clampTo(rect.y + (rect.h - h) / 2, 0, H - h),
+        w,
+        h
+      };
+      render();
+    }
+
+    layer.addEventListener('pointerdown', (e) => {
+      if (!rect || drag || e.button !== 0) return;
+      const r = layer.getBoundingClientRect();
+      drag = {
+        id: e.pointerId,
+        dir: e.target.closest('.crop-handle')?.dataset.dir || (e.target.closest('.crop-box') ? 'move' : null),
+        x: e.clientX,
+        y: e.clientY,
+        scaleX: W / r.width,
+        scaleY: H / r.height,
+        from: { ...rect },
+        moved: false
+      };
+      layer.setPointerCapture(e.pointerId);
+      box.focus({ preventScroll: true, focusVisible: false });
+      e.preventDefault();
+    });
+    layer.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const px = e.clientX - drag.x;
+      const py = e.clientY - drag.y;
+      if (!drag.moved && Math.hypot(px, py) < 4) return; // un toque con el pulso tembloroso no es un arrastre
+      drag.moved = true;
+      if (drag.dir === 'move') move(drag.from, px * drag.scaleX, py * drag.scaleY);
+      else if (drag.dir) resize(drag.from, drag.dir, px * drag.scaleX, py * drag.scaleY);
+    });
+    layer.addEventListener('pointerup', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const tapped = !drag.moved;
+      drag = null;
+      if (!tapped || state.visual.isImage) return;
+      if (vid.paused) vid.play().catch(() => {});
+      else vid.pause();
+    });
+    layer.addEventListener('pointercancel', () => {
+      drag = null;
+    });
+
+    box.addEventListener('keydown', (e) => {
+      if (!rect || e.ctrlKey || e.metaKey || e.altKey) return;
+      const step = Math.max(W, H) * (e.shiftKey ? 0.05 : 0.01);
+      const arrows = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+      if (arrows[e.key]) move(rect, ...arrows[e.key]);
+      else if (e.key === '+' || e.key === '=') scale(1.05);
+      else if (e.key === '-') scale(1 / 1.05);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    });
+
+    vid.addEventListener('loadedmetadata', () => {
+      if (state.visual.isImage) return;
+      state.visual.unviewable = !vid.videoWidth;
+      setSource(vid.videoWidth, vid.videoHeight);
+    });
+    img.addEventListener('load', () => {
+      if (state.visual.isImage) setSource(img.naturalWidth, img.naturalHeight);
+    });
+    for (const media of [vid, img]) {
+      media.addEventListener('error', () => {
+        if (!state.visual.file || state.visual.isImage !== (media === img)) return;
+        state.visual.unviewable = true;
+        setSource(0, 0);
+      });
+    }
+
+    return {
+      reset,
+      setShape,
+      refresh: render,
+      clear: () => setSource(0, 0),
+      setOn(value) {
+        on = value;
+        render();
+      },
+      /** Opciones de encuadre para el servidor. */
+      get options() {
+        if (!rect) return { fitMode: 'contain' };
+        return {
+          fitMode: shape === 'square' ? 'cover' : 'contain',
+          cropRect: { x: rect.x / W, y: rect.y / H, w: rect.w / W, h: rect.h / H }
+        };
+      }
+    };
+  }
+  const cropper = createCropper();
+  bindSeg($('cropShapeSeg'), (v) => cropper.setShape(v));
+  $('btnCropReset').addEventListener('click', () => cropper.reset());
 
   // =========================================================================
   // Recortador (línea de tiempo con asas arrastrables)
@@ -819,6 +1026,7 @@
     const isImage = (file.type || '').startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif|heic)$/i.test(file.name || '');
     const url = URL.createObjectURL(file);
     state.visual = { file, url, probe: null, isImage, probing: true, failed: false };
+    cropper.clear(); // el marco nuevo se coloca cuando se conozca el tamaño del archivo
 
     $('visualDrop').classList.add('is-loaded');
     $('visualEmpty').classList.add('hidden');
@@ -881,6 +1089,7 @@
     vid.removeAttribute('src');
     vid.load();
     $('srcImage').removeAttribute('src');
+    cropper.clear();
     $('visualInput').value = '';
     $('visualDrop').classList.remove('is-loaded');
     $('visualEmpty').classList.remove('hidden');
@@ -1323,7 +1532,7 @@
       packName: $('packName').value.trim(),
       publisher: $('publisher').value.trim(),
       emoji: $('emoji').value.trim() || '🔊',
-      fitMode: state.fit,
+      ...(state.fit === 'custom' ? cropper.options : { fitMode: state.fit }),
       volume: Number($('volume').value) || 1,
       stereo: $('stereo').checked,
       maxStickerKb: Number($('maxStickerKb').value) || 500
@@ -1998,6 +2207,7 @@
   function refreshTexts() {
     setMode(state.mode);
     visualTrimmer.refresh();
+    cropper.refresh();
     audioTrimmer.refresh();
     renderVisualMeta();
     renderAudioMeta();

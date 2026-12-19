@@ -392,6 +392,50 @@ code {
 .frame-stage[data-fit='bottom'] :is(video, img) { object-fit: cover; object-position: center bottom; }
 .frame-stage[data-fit='left'] :is(video, img) { object-fit: cover; object-position: left center; }
 .frame-stage[data-fit='right'] :is(video, img) { object-fit: cover; object-position: right center; }
+/* Recorte a mano: el escenario toma la forma del video y el marco se arrastra encima */
+.frame-stage.is-cropping {
+  width: min(100%, calc(460px * var(--crop-ratio, 1)));
+  aspect-ratio: var(--crop-ratio, 1);
+  border-radius: 0;
+}
+.crop-layer { position: absolute; inset: 0; overflow: hidden; }
+.crop-box {
+  position: absolute;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.4) 0 0) 33.33% 0 / 1px 100% no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.4) 0 0) 66.67% 0 / 1px 100% no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.4) 0 0) 0 33.33% / 100% 1px no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.4) 0 0) 0 66.67% / 100% 1px no-repeat;
+  box-shadow: inset 0 0 0 1px #fff, 0 0 0 9999px rgba(10, 14, 12, 0.6);
+  cursor: move;
+  touch-action: none;
+}
+.crop-box:focus { outline: none; }
+.crop-box:focus-visible { outline: 2px solid var(--marker); outline-offset: -2px; }
+/* Zona de agarre amplia (dedo) con la marca dibujada dentro; en recortes pequeños se encoge */
+.crop-handle { position: absolute; width: min(28px, 40%); height: min(28px, 40%); touch-action: none; }
+.crop-handle::after { content: ''; position: absolute; border: 0 solid #fff; }
+.crop-handle[data-dir='nw'] { top: 0; left: 0; cursor: nwse-resize; }
+.crop-handle[data-dir='ne'] { top: 0; right: 0; cursor: nesw-resize; }
+.crop-handle[data-dir='sw'] { bottom: 0; left: 0; cursor: nesw-resize; }
+.crop-handle[data-dir='se'] { bottom: 0; right: 0; cursor: nwse-resize; }
+.crop-handle[data-dir='nw']::after { inset: 0 30% 30% 0; border-width: 4px 0 0 4px; }
+.crop-handle[data-dir='ne']::after { inset: 0 0 30% 30%; border-width: 4px 4px 0 0; }
+.crop-handle[data-dir='sw']::after { inset: 30% 30% 0 0; border-width: 0 0 4px 4px; }
+.crop-handle[data-dir='se']::after { inset: 30% 0 0 30%; border-width: 0 4px 4px 0; }
+.crop-handle:is([data-dir='n'], [data-dir='s']) { left: 0; width: 100%; height: min(20px, 30%); cursor: ns-resize; }
+.crop-handle:is([data-dir='w'], [data-dir='e']) { top: 0; height: 100%; width: min(20px, 30%); cursor: ew-resize; }
+.crop-handle[data-dir='n'] { top: 0; }
+.crop-handle[data-dir='s'] { bottom: 0; }
+.crop-handle[data-dir='w'] { left: 0; }
+.crop-handle[data-dir='e'] { right: 0; }
+.crop-handle[data-dir='n']::after { inset: 0 calc(50% - 10px) auto; border-top-width: 4px; }
+.crop-handle[data-dir='s']::after { inset: auto calc(50% - 10px) 0; border-bottom-width: 4px; }
+.crop-handle[data-dir='w']::after { inset: calc(50% - 10px) auto calc(50% - 10px) 0; border-left-width: 4px; }
+.crop-handle[data-dir='e']::after { inset: calc(50% - 10px) 0 calc(50% - 10px) auto; border-right-width: 4px; }
+.crop-box[data-shape='square'] .crop-handle:is([data-dir='n'], [data-dir='s'], [data-dir='w'], [data-dir='e']) { display: none; }
+.crop-options { display: flex; flex-direction: column; gap: 8px; }
+.crop-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .frame-badge {
   position: absolute;
   top: 8px;
